@@ -1,10 +1,10 @@
-# Jura · Server Components + Cache Components Private
+# Jura · Cache Components Private
 
-The same Jira-style demo as the React Query + Zustand, Apollo + Jotai, and Server Actions projects. This version uses Server Components for reads, Server Actions for writes, and `use cache: private` for authenticated workspace data. The screens share their logo, cream background, dark buttons, project cards, sprint lists, and navigation so the state-management differences are easier to compare.
+A Jira-style project and sprint demo that uses Server Components for reads, Server Actions for writes, and `use cache: private` for authenticated workspace data. This is the browser-cache comparison for `nextjs-server-action-example`.
 
 ## Run
 
-Use Node.js 24 (`nvm use`).
+Use Node.js 24 (`nvm use`), then:
 
 ```bash
 npm ci
@@ -12,77 +12,30 @@ npm run db:setup
 npm run dev
 ```
 
-Open http://localhost:3000. Log in with **`johndoe` / `Summertime2025`**.
+Open http://localhost:3000 and log in with **`johndoe` / `Summertime2025`**. Other seeded accounts use the same password. `db:setup` creates a local `.env`, SQLite database, migrations, and seed data. Keep `.env` and `prisma/dev.db` local.
 
-Other usernames: `johnsmith`, `michael.smith`, `susan.jones`, `david.brown`, `emily.white`, `christopher.wilson`. All use the same demo password.
+For another port, update `AUTH_URL` in `.env` and pass `--port` to `npm run dev`.
 
-`db:setup` creates `.env` with a random authentication secret, prepares the local SQLite file, generates Prisma Client, applies migrations, and seeds the original 7 users, 9 projects, 36 sprints, and 57 issues. Running it again preserves existing records. Passwords are hashed with scrypt.
+## Cache behavior
 
-For another port, update `AUTH_URL` in `.env`, then run `npm run dev -- --port 3002`. `DATABASE_URL` defaults to `file:./prisma/dev.db`, relative to the project root. Keep `.env` and database files local.
+Private cached data is held in the browser router for the default five-minute stale period. It does not persist across full page reloads or live in a shared server cache. The first visit and a cold/expired navigation still read from the server.
 
-## Demo flow
+The tag formats in `src/server/cache-tags.ts` are:
 
-1. Log in to see owned and associated projects.
-2. Open a project. The sidebar has **Active Sprint** and **Issues**.
-3. Create or edit an issue from the sprint list. Choose its assignee, status, sprint, type, and story points in the dialog.
-4. Create and start a sprint. Only one sprint per project can be active.
-5. Drag issues between board columns, or change status in the issue dialog. Drag onto another issue to reorder; Alt+Up/Down on an issue title provides a keyboard alternative within its sprint and status.
-6. Complete the sprint after all work is done, or move unfinished work elsewhere first. Completed sprints remain read-only history.
-7. Open the notification bell to mark assignments read. Open the avatar menu for Profile or Logout. Saving or cancelling the profile returns to the dashboard.
+- `user:<userId>:profile` — profile and account name
+- `user:<userId>:projects` — owned and associated dashboard projects
+- `user:<userId>:notifications` — notification list and unread state
+- `project:<projectId>:workspace` — project details, issues, sprints, and members
 
-## State-management comparison
+Successful Server Actions use `updateTag()` to refresh affected data immediately. `revalidateTag()` is not used; this demo has no external update path.
 
-| Responsibility          | React Query example    | Apollo example              | This app                                    |
-| ----------------------- | ---------------------- | --------------------------- | ------------------------------------------- |
-| Read server data        | Query hooks / REST     | GraphQL query hooks         | Private cached Server Components / services |
-| Write server data       | Query mutations        | GraphQL mutations           | `.action.ts` Server Actions                 |
-| Update rendered data    | Invalidate query cache | Update/refetch Apollo cache | `updateTag()`                               |
-| Temporary optimistic UI | Query cache updates    | Apollo optimistic response  | React `useOptimistic`                       |
-| Client UI state         | Zustand                | Jotai                       | Jotai dialog selection only                 |
-| Forms                   | React Hook Form        | React Hook Form             | TanStack Form + Zod                         |
+## Compare navigation
 
-There is no client-side server-data store. Project, issue, sprint, notification, and user data arrive as server-rendered props. Jotai holds only which dialog is open and the selected issue ID. Form values and pending/error feedback stay with their components.
+Both apps add a **1-second delay** before content queries. Run them on separate ports, use the same seeded account, and navigate between the dashboard and project pages. After a page has loaded, in-app revisits within five minutes should reuse the private browser cache. A full reload clears that cache. Use `npm run build` and `npm start` to compare production behavior.
 
-Private cached reads use tags from `src/server/cache-tags.ts`: `user:<id>:profile`, `user:<id>:projects`, `user:<id>:notifications`, and `project:<id>:workspace`. Successful Server Actions call `updateTag()` for the affected tags so the current user sees their own changes immediately. These private results live in the browser router cache, not a server cache; the default client stale time is five minutes and the cache does not persist across a full page reload. `revalidateTag()` is not used because this demo has no external update path or stale-while-revalidate case.
+## Architecture and commands
 
-The shared form uses `useActionState`, with a dispatcher named `submitAction`. Optimistic moves and notification reads provide immediate pending feedback, then reconcile with fresh server props on success or revert on failure. Server Actions validate input and authenticate the request, then call domain services. Services own the Prisma queries, membership checks, business rules, and write transactions. SQLite also enforces one active sprint per project.
-
-## Rendering
-
-`next.config.ts` enables `cacheComponents` and `partialPrefetching`. Authenticated dashboard, notification, and project data reads use `"use cache: private"` with the default cache life. Static wrappers and loading UI remain ordinary Server Components. Workspace Server Components read the session through the private user lookup so it can be included in the per-session App Shell; Server Actions keep the separate request-time `connection()` auth path. Actions continue to check the current user and project membership before every write. Links use Next.js’s default automatic prefetching, with no explicit `prefetch` props or `router.prefetch()` calls.
-
-The shared `(workspace)/loading.tsx` supplies route-level loading UI. The dashboard also uses three sibling Suspense boundaries: welcome, owned projects, and associated projects. Each async section calls its own data function, and each project list runs its own filtered service query. Static section headings render immediately; one list does not wait for the other. The authenticated header streams independently from page content. `requireUser()` deduplicates the shared session/user lookup within the render. Login has its own `loading.tsx` inside a static layout.
-
-For the navigation comparison, content queries wait 1 second before reading SQLite: owned and associated projects, issues, sprints, project members, and notifications. The delay is defined once in `src/server/db-read-delay.ts`; change `1_000` to adjust it or `0` to disable it. Authentication, project access checks, and writes have no artificial delay. Parallel content queries wait together rather than adding their delays. The source Server Actions app uses the same delay.
-
-To compare navigation behavior, start this app and the source app on separate ports with their own `.env` files and databases. Build and run both with `npm run build` and `npm start`, log in with the same seeded account, and visit the dashboard and project pages. On revisiting pages within five minutes, this app should reuse the private cached output in the browser router; a full reload clears that in-memory cache and repeats the delayed reads. After the five-minute stale period, the next navigation checks the server again.
-
-Use `npm run build` and `npm start` to observe production prefetching. Dev/build use Webpack because Turbopack's CSS worker could not bind its internal port in the restricted environment used to build this demo.
-
-## Next.js DevTools
-
-Run `npm run dev` to use the built-in browser DevTools (the Next.js indicator in the bottom-left corner). They are unavailable with `npm start`, which serves the production build.
-
-The project also configures `next-devtools-mcp` in `.codex/config.toml`, alongside Context7. Restart the coding-agent session to load it. With the dev server running, it can discover Next.js routes, errors, and logs through `/_next/mcp`.
-
-## Files
-
-- `src/app/(workspace)/dashboard/`: project cards and server query.
-- `src/app/(workspace)/project/[projectId]/`: issues, board, dialogs, data, and actions.
-- `src/app/(workspace)/profile/`: profile form and action.
-- `src/app/login/`: login form and action.
-- `src/components/`: shared header, notification/profile menus, form, and design primitives in `ui/`.
-- `src/server/db.ts`: the Prisma client singleton.
-- `src/server/services/`: `user.service.ts`, `project.service.ts`, `issue.service.ts`, `sprint.service.ts`, and `notification.service.ts`. All runtime database access lives here.
-- `src/lib/`: authorization, shared schemas, password utilities, and the notification action.
-- `src/state/ui.ts`: project-dialog atom.
-- `prisma/`: schema, migrations, and seed data.
-
-Services are server-only and receive the authenticated user ID for scoped queries and writes. Actions handle form validation, authentication, error messages, `updateTag()`, and redirects; page data helpers compose service results for rendering. Prisma transaction types stay inside the service layer. The standalone `prisma/seed.ts` script remains responsible for database bootstrapping.
-
-Route-only code lives in `_components` and `_lib` folders. Related project pages share these folders at their common route. The project issue list lives at `/project/[projectId]`, and the active sprint board at `/project/[projectId]/active`. Notifications are available only through the header popover.
-
-## Commands
+Actions authenticate and validate writes; server-only services own Prisma access and membership checks. Jotai tracks dialog selection, and TanStack Form with Zod handles forms.
 
 ```bash
 npm run lint
@@ -90,21 +43,8 @@ npm run format:check
 npm run typecheck
 npm run build
 npm start
-
-npm run format
 npm run db:setup
-npm run db:generate
 npm run db:studio
 ```
 
-No unit or E2E tests or test frameworks are included. For a clean database, stop the app, delete `prisma/dev.db` and its `-shm`/`-wal` sidecars, then run `npm run db:setup`. This discards local edits.
-
-This is a local demo with shared credentials. SQLite needs a persistent writable disk; account registration, password recovery, and login rate limiting are outside its scope.
-
-## Project tooling
-
-The stack is Next.js 16, React 19, Prisma 7, local SQLite, NextAuth/Auth.js 5 credentials (currently beta), Tailwind CSS v4, Base UI, shadcn/ui, TanStack Form, Zod, Jotai, TypeScript, Oxlint, and Oxfmt.
-
-Relevant skills from the rendering-metrics project are in `.agents/skills`. Context7 is configured in `.codex/config.toml`; reopen the agent session to load it. Next.js's installed guides are in `node_modules/next/dist/docs/`.
-
-If the machine's corporate npm registry reports expired credentials, authenticate with it or, where permitted, run `npm ci --registry=https://registry.npmjs.org --userconfig=/dev/null`. Context7's launcher uses the public registry without machine-specific credentials. A scoped npm override selects Effect 3.22.5 for Prisma 7.10's transitive dependency advisory.
+The app uses Next.js 16, React 19, Prisma 7, SQLite, Auth.js credentials, Tailwind CSS, and TypeScript. No unit or E2E test suite is included.
