@@ -31,7 +31,7 @@ Successful Server Actions use `updateTag()` to refresh affected data immediately
 
 ## Compare navigation
 
-Both apps add a **1-second delay** before content queries. Run them on separate ports, use the same seeded account, and navigate between the dashboard and project pages. After a page has loaded, in-app revisits within five minutes should reuse the private browser cache. A full reload clears that cache. Use `npm run build` and `npm start` to compare production behavior.
+Both apps add a **2-second delay** before content queries. Run them on separate ports, use the same seeded account, and navigate between the dashboard and project pages. After a page has loaded, in-app revisits within five minutes should reuse the private browser cache. A full reload clears that cache. Use `npm run build` and `npm start` to compare production behavior.
 
 ## Architecture and commands
 
