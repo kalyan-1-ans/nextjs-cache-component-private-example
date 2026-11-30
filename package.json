@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "next dev --webpack",
     "build": "prisma generate && next build --webpack",
+    "analyze": "next analyze",
     "start": "next start",
     "lint": "oxlint",
     "format": "oxfmt --write .",
@@ -24,6 +25,7 @@
     "clsx": "^2",
     "dotenv": "^17",
     "jotai": "^2",
+    "jotai-devtools": "^0.14.0",
     "lucide-react": "latest",
     "next": "^16.4.6",
     "next-auth": "beta",
